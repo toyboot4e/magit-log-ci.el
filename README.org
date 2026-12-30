@@ -3,6 +3,8 @@
 Show the CI status of commits in [[https://github.com/magit/magit][Magit]]'s log and status buffers: =✓= passed,
 =✗= failed and =●= running, from the checks on GitHub.  The marks appear in the background, without delaying the buffer.
 
+#+html: <img width="639" height="56" alt="CI marks in a Magit log" src="https://github.com/user-attachments/assets/29d24fad-3d13-4098-911c-2c57c7a89e9b" />
+
 ** Install
 
 It needs the [[https://cli.github.com][GitHub CLI]], =gh=, logged in with =gh auth login=.
