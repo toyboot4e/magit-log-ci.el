@@ -2,6 +2,7 @@
 
 ;; Author: toyboot4e
 ;; SPDX-License-Identifier: CC0-1.0
+;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1") (magit "4.0"))
 ;; Keywords: vc, tools
 ;; URL: https://github.com/toyboot4e/magit-log-ci.el
