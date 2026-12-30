@@ -52,6 +52,19 @@
                                      ("PENDING" . "● ") ("EXPECTED" . "● ") (nil . nil)))
     (should (equal (magit-log-ci--mark state) mark))))
 
+(ert-deftest magit-log-ci-test-draws-in-place-of-separator ()
+  (magit-log-ci-test--with-cache
+    (puthash (cons magit-log-ci-test--repo "aa") (cons "SUCCESS" 0) magit-log-ci--cache)
+    (with-temp-buffer
+      (insert "aa summary\n")
+      (setq magit-log-ci--repo magit-log-ci-test--repo)
+      (dotimes (_ 2)
+        (magit-log-ci--draw '(("aa" . 4))))
+      (let ((overlays (overlays-in (point-min) (point-max))))
+        (should (length= overlays 1))
+        (should (equal (overlay-start (car overlays)) 3))
+        (should (equal (overlay-get (car overlays) 'display) " ✓ "))))))
+
 (provide 'magit-log-ci-test)
 
 ;;; magit-log-ci-test.el ends here

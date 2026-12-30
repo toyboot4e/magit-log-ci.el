@@ -95,10 +95,11 @@
   (pcase-dolist (`(,hash . ,pos) commits)
     (when-let* ((mark (magit-log-ci--mark
                        (car (gethash (cons magit-log-ci--repo hash) magit-log-ci--cache))))
-                (ov (make-overlay pos (1+ pos))))
+                (ov (make-overlay (1- pos) pos)))
       (overlay-put ov 'magit-log-ci t)
       (overlay-put ov 'evaporate t)
-      (overlay-put ov 'before-string mark))))
+      ;; On the separator before the summary, as a `before-string' would not get the background of Magit's highlight
+      (overlay-put ov 'display (concat (buffer-substring-no-properties (1- pos) pos) mark)))))
 
 (defun magit-log-ci--redraw (repo)
   "Draw the marks again in the buffers that show commits of REPO."
