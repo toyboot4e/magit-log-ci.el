@@ -1,0 +1,43 @@
+* magit-log-ci.el
+
+Show the CI status of commits in [[https://github.com/magit/magit][Magit]]'s log and status buffers: =✓= passed,
+=✗= failed and =●= running, from the checks on GitHub.  The marks appear in the background, without delaying the buffer.
+
+** Install
+
+It needs the [[https://cli.github.com][GitHub CLI]], =gh=, logged in with =gh auth login=.
+
+#+begin_src emacs-lisp
+(use-package magit-log-ci
+  :vc (:url "https://github.com/toyboot4e/magit-log-ci.el")
+  :after magit
+  :config (magit-log-ci-mode))
+#+end_src
+
+=:vc= needs Emacs 30.  On Emacs 29, run =M-x package-vc-install= with the URL instead.
+
+Passed and failed results are remembered until Emacs exits.  After a rerun, =M-x magit-log-ci-update= asks for all of
+the buffer's commits again.
+
+** Customize
+
+| Option                 | Default                 | Sets                                                        |
+|------------------------+-------------------------+-------------------------------------------------------------|
+| =magit-log-ci-limit=   | =256=                   | the number of commits to ask about, from the top            |
+| =magit-log-ci-remotes= | =("upstream" "origin")= | the remotes to look for a GitHub repository in, by priority |
+
+The faces are =magit-log-ci-success=, =magit-log-ci-failure= and =magit-log-ci-pending=.
+
+** Try it
+
+It needs =gh=, logged in.  In a terminal, in a clone of a GitHub repository with checks, without touching your
+configuration, run
+
+#+begin_src sh
+emacs -Q -nw --init-directory "$(mktemp -d)" --eval '(progn
+  (package-vc-install "https://github.com/toyboot4e/magit-log-ci.el")
+  (magit-log-ci-mode)
+  (magit-log-head (list "-n256" "--decorate")))'
+#+end_src
+
+The marks appear in front of the commit messages as GitHub answers.
