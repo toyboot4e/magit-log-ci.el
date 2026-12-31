@@ -12,12 +12,15 @@
 ;; `magit-log-ci-mode' marks the commits in Magit's log and status buffers with the combined result of their checks on
 ;; GitHub.  The buffer shows at once, and the marks appear as `gh' answers in the background.
 ;;
-;; Passed and failed results are remembered until Emacs exits; the others are asked again on a refresh.
+;; A mark like "✗ [3/5]" also tells how many of the checks passed, counting the skipped ones.
+;;
+;; Results are remembered until Emacs exits once all the checks are done; the others are asked again on a refresh.
 ;; `magit-log-ci-update' asks for all of the buffer's commits again, for example after a rerun.
 
 ;;; Code:
 
 (require 'cl-lib)
+(require 'let-alist)
 (require 'magit-log)
 (require 'map)
 (require 'seq)
@@ -50,7 +53,13 @@
   "How long to keep a result that may change, as Magit refreshes after every command.")
 
 (defvar magit-log-ci--cache (make-hash-table :test 'equal)
-  "From (REPO . HASH) to (STATE . TIME), where STATE is nil without an answer or checks.")
+  "From (REPO . HASH) to (RESULT . TIME), where RESULT is nil without an answer or checks.
+Otherwise it is (STATE PASSED RUNNING TOTAL), the combined state and the numbers of checks.")
+
+;; Skipped and neutral checks count as passed, like in GitHub's own "n / m checks OK"
+(defconst magit-log-ci--passed-states '("SUCCESS" "NEUTRAL" "SKIPPED"))
+
+(defconst magit-log-ci--running-states '("EXPECTED" "IN_PROGRESS" "PENDING" "QUEUED" "WAITING"))
 
 (defvar-local magit-log-ci--repo nil
   "The (OWNER . NAME) on GitHub that the marks of this buffer are for.")
@@ -83,11 +92,16 @@
       (setq pos (1+ pos)))
     (nreverse commits)))
 
-(defun magit-log-ci--mark (state)
-  (pcase state
-    ("SUCCESS" (propertize "✓ " 'face 'magit-log-ci-success))
-    ((or "FAILURE" "ERROR") (propertize "✗ " 'face 'magit-log-ci-failure))
-    ((or "PENDING" "EXPECTED") (propertize "● " 'face 'magit-log-ci-pending))))
+(defun magit-log-ci--mark (result)
+  "Return the mark for RESULT, or nil without one."
+  (pcase-let* ((`(,state ,passed ,_ ,total) result)
+               (`(,icon . ,face)
+                (pcase state
+                  ("SUCCESS" '("✓" . magit-log-ci-success))
+                  ((or "FAILURE" "ERROR") '("✗" . magit-log-ci-failure))
+                  ((or "PENDING" "EXPECTED") '("●" . magit-log-ci-pending)))))
+    (when icon
+      (propertize (format "%s [%d/%d] " icon passed total) 'face face))))
 
 (defun magit-log-ci--draw (commits)
   "Put the marks known for COMMITS in the current buffer, in place of the old ones."
@@ -112,14 +126,29 @@
   "Non-nil if the result of HASH in REPO is unknown, or may have changed."
   (pcase (gethash (cons repo hash) magit-log-ci--cache)
     ('nil t)
-    (`(,(or "SUCCESS" "FAILURE" "ERROR") . ,_) nil)
+    ;; A failure is final only once the other checks are done, as their number is shown too
+    (`((,(or "SUCCESS" "FAILURE" "ERROR") ,_ 0 ,_) . ,_) nil)
     (`(,_ . ,time) (> (- (float-time) time) magit-log-ci--retry-seconds))))
 
 (defun magit-log-ci--query (repo hashes)
-  (format "{repository(owner:%S,name:%S){%s}}" (car repo) (cdr repo)
+  (format "{repository(owner:%S,name:%S){%s}} fragment r on StatusCheckRollup{state contexts{totalCount \
+checkRunCountsByState{state count} statusContextCountsByState{state count}}}"
+          (car repo) (cdr repo)
           (mapconcat (lambda (hash)
-                       (format "c%s:object(expression:%S){...on Commit{statusCheckRollup{state}}}" hash hash))
+                       (format "c%s:object(expression:%S){...on Commit{statusCheckRollup{...r}}}" hash hash))
                      hashes " ")))
+
+(defun magit-log-ci--result (rollup)
+  "Return the result in ROLLUP, the statusCheckRollup of a commit, or nil without one."
+  (when rollup
+    (let-alist rollup
+      (let ((counts (seq-concatenate 'list .contexts.checkRunCountsByState .contexts.statusContextCountsByState)))
+        (cl-flet ((sum (states)
+                    (cl-loop for entry in counts
+                             when (member (alist-get 'state entry) states)
+                             sum (alist-get 'count entry))))
+          (list .state (sum magit-log-ci--passed-states) (sum magit-log-ci--running-states)
+                .contexts.totalCount))))))
 
 (defun magit-log-ci--receive (repo hashes output)
   "Remember the results of HASHES in REPO from OUTPUT, the JSON that GitHub answered."
@@ -127,7 +156,8 @@
                                  '(data repository))))
     (dolist (hash hashes)
       (puthash (cons repo hash)
-               (cons (map-nested-elt answers (list (intern (concat "c" hash)) 'statusCheckRollup 'state))
+               (cons (magit-log-ci--result
+                      (map-nested-elt answers (list (intern (concat "c" hash)) 'statusCheckRollup)))
                      (float-time))
                magit-log-ci--cache))))
 

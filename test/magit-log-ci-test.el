@@ -34,27 +34,30 @@
   (magit-log-ci-test--with-cache
     (magit-log-ci--receive
      magit-log-ci-test--repo '("aa" "bb" "cc")
-     "{\"data\":{\"repository\":{\"caa\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}},\"cbb\":{\"statusCheckRollup\":null},\"ccc\":null}}}")
+     "{\"data\":{\"repository\":{\"caa\":{\"statusCheckRollup\":{\"state\":\"FAILURE\",\"contexts\":{\"totalCount\":9,\"checkRunCountsByState\":[{\"state\":\"SUCCESS\",\"count\":2},{\"state\":\"SKIPPED\",\"count\":1},{\"state\":\"FAILURE\",\"count\":1},{\"state\":\"IN_PROGRESS\",\"count\":2}],\"statusContextCountsByState\":[{\"state\":\"SUCCESS\",\"count\":2},{\"state\":\"PENDING\",\"count\":1}]}}},\"cbb\":{\"statusCheckRollup\":null},\"ccc\":null}}}")
     (should (equal (mapcar (lambda (hash) (car (gethash (cons magit-log-ci-test--repo hash) magit-log-ci--cache)))
                            '("aa" "bb" "cc"))
-                   '("SUCCESS" nil nil)))))
+                   '(("FAILURE" 5 3 9) nil nil)))))
 
 (ert-deftest magit-log-ci-test-asks-again-only-for-what-may-change ()
   (magit-log-ci-test--with-cache
     (should (magit-log-ci--wanted-p magit-log-ci-test--repo "aa"))
-    (pcase-dolist (`(,state ,age ,wanted) `(("SUCCESS" 9999 nil) ("FAILURE" 9999 nil) ("ERROR" 9999 nil)
-                                            ("PENDING" 0 nil) ("PENDING" 9999 t) (nil 0 nil) (nil 9999 t)))
-      (puthash (cons magit-log-ci-test--repo "aa") (cons state (- (float-time) age)) magit-log-ci--cache)
+    (pcase-dolist (`(,result ,age ,wanted) '((("SUCCESS" 2 0 2) 9999 nil) (("FAILURE" 1 0 2) 9999 nil)
+                                             (("ERROR" 1 0 2) 9999 nil) (("FAILURE" 0 1 2) 9999 t)
+                                             (("FAILURE" 0 1 2) 0 nil) (("PENDING" 1 1 2) 0 nil)
+                                             (("PENDING" 1 1 2) 9999 t) (nil 0 nil) (nil 9999 t)))
+      (puthash (cons magit-log-ci-test--repo "aa") (cons result (- (float-time) age)) magit-log-ci--cache)
       (should (eq (and (magit-log-ci--wanted-p magit-log-ci-test--repo "aa") t) wanted)))))
 
 (ert-deftest magit-log-ci-test-marks-states ()
-  (pcase-dolist (`(,state . ,mark) '(("SUCCESS" . "✓ ") ("FAILURE" . "✗ ") ("ERROR" . "✗ ")
-                                     ("PENDING" . "● ") ("EXPECTED" . "● ") (nil . nil)))
-    (should (equal (magit-log-ci--mark state) mark))))
+  (pcase-dolist (`(,state . ,mark) '(("SUCCESS" . "✓ [1/2] ") ("FAILURE" . "✗ [1/2] ") ("ERROR" . "✗ [1/2] ")
+                                     ("PENDING" . "● [1/2] ") ("EXPECTED" . "● [1/2] ")))
+    (should (equal (magit-log-ci--mark (list state 1 0 2)) mark)))
+  (should-not (magit-log-ci--mark nil)))
 
 (ert-deftest magit-log-ci-test-draws-in-place-of-separator ()
   (magit-log-ci-test--with-cache
-    (puthash (cons magit-log-ci-test--repo "aa") (cons "SUCCESS" 0) magit-log-ci--cache)
+    (puthash (cons magit-log-ci-test--repo "aa") (cons '("SUCCESS" 2 0 2) 0) magit-log-ci--cache)
     (with-temp-buffer
       (insert "aa summary\n")
       (setq magit-log-ci--repo magit-log-ci-test--repo)
@@ -63,7 +66,7 @@
       (let ((overlays (overlays-in (point-min) (point-max))))
         (should (length= overlays 1))
         (should (equal (overlay-start (car overlays)) 3))
-        (should (equal (overlay-get (car overlays) 'display) " ✓ "))))))
+        (should (equal (overlay-get (car overlays) 'display) " ✓ [2/2] "))))))
 
 (provide 'magit-log-ci-test)
 

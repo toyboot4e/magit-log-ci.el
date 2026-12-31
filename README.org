@@ -1,7 +1,8 @@
 * magit-log-ci.el
 
 Show the CI status of commits in [[https://github.com/magit/magit][Magit]]'s log and status buffers: =✓= passed,
-=✗= failed and =●= running, from the checks on GitHub.  The marks appear in the background, without delaying the buffer.
+=✗= failed and =●= running, from the checks on GitHub.  A mark like =✗ [3/5]= also tells how many of the
+checks passed, counting the skipped ones.  The marks appear in the background, without delaying the buffer.
 
 #+html: <img width="639" height="56" alt="CI marks in a Magit log" src="https://github.com/user-attachments/assets/29d24fad-3d13-4098-911c-2c57c7a89e9b" />
 
@@ -18,7 +19,7 @@ It needs the [[https://cli.github.com][GitHub CLI]], =gh=, logged in with =gh au
 
 =:vc= needs Emacs 30.  On Emacs 29, run =M-x package-vc-install= with the URL instead.
 
-Passed and failed results are remembered until Emacs exits.  After a rerun, =M-x magit-log-ci-update= asks for all of
+Results are remembered until Emacs exits once all the checks are done.  After a rerun, =M-x magit-log-ci-update= asks for all of
 the buffer's commits again.
 
 ** Customize
